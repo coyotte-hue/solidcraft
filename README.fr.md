@@ -29,7 +29,7 @@
   <a href="https://solidcraft.io">Site web</a> ·
   <a href="https://github.com/tangency-labs/solidcraft/releases/latest">Téléchargement</a> ·
   <a href="https://coyotte-hue.github.io/solidcraft/app/">Essayer dans le navigateur</a> ·
-  <a href="https://coyotte-hue.github.io/solidcraft/">Documentation</a> ·
+  <a href="https://docs.solidcraft.io/">Documentation</a> ·
   <a href="https://discord.gg/FtU4NQNVDH">Discord</a> ·
   <a href="https://github.com/bherbruck/solidcore">SolidCore</a>
 </p>
@@ -58,7 +58,7 @@
   (Apple silicon et Intel).
 - **Linux :** téléchargez l'[AppImage][linux-appimage], autorisez son exécution en tant que programme, puis ouvrez-la.
   Ou installez le [.deb][linux-deb] (Ubuntu, Debian, Mint) ou le [.rpm][linux-rpm] (Fedora,
-  openSUSE), ou utilisez [Flatpak](https://coyotte-hue.github.io/solidcraft/guide/getting-started.html#linux-flatpak).
+  openSUSE), ou utilisez [Flatpak](https://docs.solidcraft.io/guide/getting-started.html#linux-flatpak).
   Avec Snap : `sudo snap install solidcraft` ([Snap Store][snap-store], ou le [fichier .snap][linux-snap]).
   Pour ARM64 : [AppImage][linux-arm64-appimage], [.deb][linux-arm64-deb], [.rpm][linux-arm64-rpm].
 - **Web :** [essayez dans votre navigateur][web-app], sans rien installer.
@@ -68,7 +68,7 @@ Les téléchargements ne sont pas encore signés. Sous Windows, si SmartScreen v
 
 Les anciennes versions, les sommes de contrôle et d'autres formats se trouvent sur la [page des versions](https://github.com/tangency-labs/solidcraft/releases).
 Les détails d'installation, la mise à niveau depuis des versions antérieures et la compilation à partir des sources sont dans
-[Démarrage](https://coyotte-hue.github.io/solidcraft/guide/getting-started.html).
+[Démarrage](https://docs.solidcraft.io/guide/getting-started.html).
 
 [badge-windows]: https://img.shields.io/badge/Windows-T%C3%A9l%C3%A9charger-0078D6?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yIDJoOS41djkuNUgyek0xMi41IDJIMjJ2OS41aC05LjV6TTIgMTIuNWg5LjVWMjJIMnpNMTIuNSAxMi41SDIyVjIyaC05LjV6Ii8%2BPC9zdmc%2B
 [badge-macos]: https://img.shields.io/badge/macOS-T%C3%A9l%C3%A9charger-333333?style=for-the-badge&logo=apple&logoColor=white
@@ -90,7 +90,7 @@ Les détails d'installation, la mise à niveau depuis des versions antérieures 
 [snap-store]: https://snapcraft.io/solidcraft
 [web-app]: https://coyotte-hue.github.io/solidcraft/app/
 
-**Documentation :** le [livre SolidCraft](https://coyotte-hue.github.io/solidcraft/) (guide utilisateur,
+**Documentation :** le [livre SolidCraft](https://docs.solidcraft.io/) (guide utilisateur,
 guide développeur et référence des commandes ; sources dans [docs/book](docs/book)).
 
 **Communauté :** discutez avec les utilisateurs et les contributeurs sur [Discord](https://discord.gg/FtU4NQNVDH).

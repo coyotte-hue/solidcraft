@@ -29,7 +29,7 @@
   <a href="https://coyotte-hue.github.io/solidcraft/">Website</a> ·
   <a href="https://solidcraft.io/download">Download</a> ·
   <a href="https://coyotte-hue.github.io/solidcraft/app/">Try it in the browser</a> ·
-  <a href="https://coyotte-hue.github.io/solidcraft/">Documentation</a> ·
+  <a href="https://docs.solidcraft.io/">Documentation</a> ·
   <a href="https://www.blacksmith.sh"><img src="https://img.shields.io/badge/CI-Blacksmith-000000?logo=githubactions&logoColor=white" alt="CI powered by Blacksmith" /></a>
   <a href="https://discord.gg/FtU4NQNVDH">Discord</a> ·
   <a href="https://github.com/tangency-labs/solidcore">SolidCore</a>
@@ -66,7 +66,7 @@ ARM64 and 32-bit builds, portable zip, .deb, .rpm, Flatpak and the other package
 [downloads page](docs/downloads.md). The macOS app is signed with a Developer ID and notarized by
 Apple. The Windows files are unsigned for now ([code signing and privacy](https://docs.solidcraft.io/code-signing-policy.html)),
 so SmartScreen may warn: choose **More info**, then **Run anyway**. On SolidCraft 0.11 to 0.14, download once by hand; see
-[updating](https://coyotte-hue.github.io/solidcraft/guide/updates.html#updating-from-011-to-014).
+[updating](https://docs.solidcraft.io/guide/updates.html#updating-from-011-to-014).
 
 ## What works
 
