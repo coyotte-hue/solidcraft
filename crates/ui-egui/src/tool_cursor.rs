@@ -10,7 +10,7 @@
 use egui::{Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 use crate::SolveApp;
-use crate::theme::Tokens;
+use solidcraft_theme::Tokens;
 
 /// The badge's side and the icon inside it, in points.
 const BADGE: f32 = 26.0;
@@ -42,9 +42,13 @@ pub(crate) fn command(app: &SolveApp) -> Option<&'static str> {
     }
 }
 
-/// The icon the badge shows: None when it is turned off, nothing runs, or the command has no icon.
+/// The icon the badge shows: None when it is turned off, nothing runs, a constraint pick tool
+/// already renders its own cursor badge, or the command has no icon.
 pub(crate) fn icon(app: &SolveApp) -> Option<&'static str> {
     if !app.ui.tool_cursor {
+        return None;
+    }
+    if app.tool.as_ref().is_some_and(crate::tools::is_constraint_pick_tool) {
         return None;
     }
     command(app).and_then(solidcraft_engine::find_command).map(|spec| spec.icon).filter(|icon| !icon.is_empty())
@@ -64,13 +68,46 @@ fn badge_rect(at: Pos2, bounds: Rect, readout_height: f32) -> Rect {
     Rect::from_min_size(min, vec2(BADGE, BADGE))
 }
 
+/// The badge's rectangle for a pointer at `at`, as [`show`] places it.
+fn badge_at(painter: &egui::Painter, at: Pos2) -> Rect {
+    let t = Tokens::get();
+    // The readout's line height, as `tools::preview` lays it out.
+    let readout = painter.layout_no_wrap("0".into(), egui::FontId::proportional(t.font_small), t.text_dim).size().y;
+    badge_rect(at, painter.clip_rect(), readout)
+}
+
+/// Where a small label next to the pointer (the sketch tools' snap hint: "on", "mid", "H", ...)
+/// goes so the badge does not cover it (#15391): `label` itself when no badge shows, else moved
+/// beside the badge. The badge is drawn last, over everything, so the label has to move.
+pub(crate) fn clear_of_badge(app: &SolveApp, painter: &egui::Painter, view: Rect, label: Rect) -> Rect {
+    if icon(app).is_none() {
+        return label;
+    }
+    let Some(at) = painter.ctx().pointer_hover_pos().filter(|p| view.contains(*p)) else { return label };
+    beside(label, badge_at(painter, at), painter.clip_rect())
+}
+
+/// `label` moved off `badge`: right of it, or left of it when that runs past the right edge of
+/// `bounds`. A label that does not touch the badge stays where it is.
+fn beside(label: Rect, badge: Rect, bounds: Rect) -> Rect {
+    if !label.intersects(badge) {
+        return label;
+    }
+    let mut x = badge.right() + LABEL_GAP;
+    if x + label.width() > bounds.right() {
+        x = badge.left() - LABEL_GAP - label.width();
+    }
+    label.translate(vec2(x - label.left(), 0.0))
+}
+
+/// The gap between the badge and a label moved beside it, in points.
+const LABEL_GAP: f32 = 4.0;
+
 /// Draw the badge for a pointer at `at` (None: the pointer is not over the model).
 pub(crate) fn show(app: &SolveApp, painter: &egui::Painter, at: Option<Pos2>) {
     let (Some(at), Some(icon)) = (at, icon(app)) else { return };
     let t = Tokens::get();
-    // The readout's line height, as `tools::preview` lays it out.
-    let readout = painter.layout_no_wrap("0".into(), egui::FontId::proportional(t.font_small), t.text_dim).size().y;
-    let r = badge_rect(at, painter.clip_rect(), readout);
+    let r = badge_at(painter, at);
     painter.rect(r, t.radius_sm, t.panel.gamma_multiply(0.92), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     crate::icons::paint_icon(painter, Rect::from_center_size(r.center(), vec2(ICON, ICON)), icon, 1.0);
     crate::scenario::publish_rect("viewport:tool_cursor", r);
@@ -95,10 +132,10 @@ mod tests {
     }
 
     #[test]
-    fn navigation_preference_restores_tool_badge_on_cancel_and_defaults() {
+    fn tools_preference_restores_tool_badge_on_cancel_and_defaults() {
         let mut h = Harness::new();
         h.app.home.open = false;
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.frames(4);
         crate::prefs::reveal_preference(&mut h, "view:tool_cursor");
         h.step(&json!({"click":{"handle":"view:tool_cursor"}})).unwrap();
@@ -106,7 +143,7 @@ mod tests {
         h.call("ui.prefs", json!({"button":"cancel"}));
         assert!(!h.app.ui.tool_cursor);
         h.app.ui.tool_cursor = true;
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.call("ui.prefs", json!({"button":"defaults"}));
         assert!(!h.app.ui.tool_cursor);
         h.call("ui.prefs", json!({"button":"cancel"}));
@@ -114,10 +151,10 @@ mod tests {
     }
 
     #[test]
-    fn navigation_preference_keeps_applied_tool_badge_after_restart() {
+    fn tools_preference_keeps_applied_tool_badge_after_restart() {
         let mut h = Harness::new();
         h.app.home.open = false;
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.frames(4);
         crate::prefs::reveal_preference(&mut h, "view:tool_cursor");
         h.step(&json!({"click":{"handle":"view:tool_cursor"}})).unwrap();
@@ -129,7 +166,7 @@ mod tests {
         assert!(restarted.ui.tool_cursor, "an explicitly enabled tool badge survives a restart");
 
         // Turning it off must replace a previously saved true value too.
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.frames(4);
         crate::prefs::reveal_preference(&mut h, "view:tool_cursor");
         h.step(&json!({"click":{"handle":"view:tool_cursor"}})).unwrap();
@@ -140,11 +177,11 @@ mod tests {
     }
 
     #[test]
-    fn navigation_preference_does_not_save_unapplied_tool_badge_changes() {
+    fn tools_preference_does_not_save_unapplied_tool_badge_changes() {
         let mut h = Harness::new();
         h.app.home.open = false;
         let saved = |h: &Harness| serde_json::from_str::<serde_json::Value>(&h.app.prefs()).unwrap()["tool_cursor"].clone();
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.frames(4);
         crate::prefs::reveal_preference(&mut h, "view:tool_cursor");
         h.step(&json!({"click":{"handle":"view:tool_cursor"}})).unwrap();
@@ -179,21 +216,21 @@ mod tests {
     fn badge_shows_the_running_tool_beside_the_pointer() {
         let mut h = Harness::new();
         h.settle();
-        // Off by default: a running tool shows no badge until Navigation preferences turn it on.
+        // Off by default: a running tool shows no badge until Tools preferences turn it on.
         assert!(!h.app.ui.tool_cursor, "the badge is on by default");
         h.step(&json!({"start": "sketch.create"})).unwrap();
         let (_, badge) = hover_middle(&mut h);
         assert!(badge.is_none(), "off by default, yet a badge is drawn at {badge:?}");
         h.step(&json!({"key": "Escape"})).unwrap();
         h.settle();
-        // The board's Display menu omits this preference; Navigation keeps its checkbox.
-        h.call("ui.prefs", json!({"open":"Navigation"}));
+        // The board's Display menu omits this preference; Tools keeps its checkbox.
+        h.call("ui.prefs", json!({"open":"Tools"}));
         h.frames(4);
         crate::prefs::reveal_preference(&mut h, "view:tool_cursor");
         h.step(&json!({"click": {"handle": "view:tool_cursor"}})).unwrap();
         h.call("ui.prefs", json!({"button":"ok"}));
         h.frames(2);
-        assert!(h.app.ui.tool_cursor, "the Navigation preferences checkbox did not turn the badge on");
+        assert!(h.app.ui.tool_cursor, "the Tools preferences checkbox did not turn the badge on");
         let (_, badge) = hover_middle(&mut h);
         assert!(badge.is_none(), "no tool runs, yet a badge is drawn at {badge:?}");
 
@@ -214,7 +251,7 @@ mod tests {
         // The coordinate readout starts READOUT below and right of the pointer: no overlap.
         assert!(badge.bottom() < at.y + READOUT.y, "the badge {badge:?} covers the readout under {at:?}");
 
-        // Turned off in Navigation preferences.
+        // Turned off in Tools preferences.
         h.app.ui.tool_cursor = false;
         let (_, badge) = hover_middle(&mut h);
         assert!(badge.is_none(), "turned off, yet a badge is drawn at {badge:?}");
@@ -248,6 +285,51 @@ mod tests {
             assert!(!badge.intersects(readout), "at {at:?}: {badge:?} covers the readout {readout:?}");
             assert!(!badge.contains(at), "at {at:?}: {badge:?} covers the hot spot");
         }
+    }
+
+    /// A label in the badge's corner moves right of the badge, or left of it at the right edge;
+    /// a label clear of the badge stays put (#15391).
+    #[test]
+    fn a_label_under_the_badge_moves_beside_it() {
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        for at in [pos2(400.0, 300.0), pos2(795.0, 300.0), pos2(400.0, 5.0)] {
+            let badge = badge_rect(at, bounds, 14.0);
+            // Where the sketch tools draw their snap hint: 12 right and 24 up from the point.
+            let label = Rect::from_min_size(at + vec2(12.0, -24.0), vec2(24.0, 14.0));
+            let moved = beside(label, badge, bounds);
+            assert!(!moved.intersects(badge), "at {at:?}: the label {moved:?} is under the badge {badge:?}");
+            if moved != label {
+                assert!(bounds.contains_rect(moved), "at {at:?}: the moved label {moved:?} leaves {bounds:?}");
+            }
+            assert_eq!(moved.top(), label.top(), "at {at:?}: the label keeps its height");
+        }
+        let badge = badge_rect(pos2(780.0, 300.0), bounds, 14.0);
+        let label = Rect::from_min_size(pos2(badge.left() + 2.0, badge.top() + 2.0), vec2(24.0, 14.0));
+        assert!(beside(label, badge, bounds).right() <= badge.left(), "at the right edge the label goes left of the badge");
+        let clear = Rect::from_min_size(pos2(100.0, 100.0), vec2(24.0, 14.0));
+        assert_eq!(beside(clear, badge, bounds), clear);
+    }
+
+    /// While the Line tool shows a snap hint ("H" here), the tool at the cursor does not cover
+    /// it (#15391).
+    #[test]
+    fn the_badge_does_not_cover_the_line_tools_snap_hint() {
+        let mut h = Harness::new();
+        h.app.home.open = false;
+        h.app.ui.tool_cursor = true;
+        h.app.run("sketch.create", json!({"plane": "XY"})).unwrap();
+        h.settle();
+        h.step(&json!({"start": "sketch.line"})).unwrap();
+        let c = h.app.viewport.rect.map(|r| r.center()).unwrap();
+        h.step(&json!({"click": [c.x, c.y]})).unwrap();
+        h.frames(2);
+        // Level with the first point: the Line tool snaps horizontal and says "H".
+        h.step(&json!({"move": {"sketch": [20.0, 0.3]}})).unwrap();
+        h.frames(2);
+        let badge = rect_of("viewport:tool_cursor").expect("the badge is drawn");
+        let hint = rect_of("viewport:snap_hint").expect("the snap hint is drawn");
+        assert!(!hint.intersects(badge), "the badge {badge:?} covers the snap hint {hint:?}");
+        h.step(&json!({"key": "Escape"})).unwrap();
     }
 
     /// A line's coordinate readout starts right of the system arrow, which hangs below and
