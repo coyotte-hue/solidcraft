@@ -1,0 +1,125 @@
+# Fork-only (coyotte-hue/solidcraft): keep https://coyotte-hue.github.io/solidcraft/app/
+# on the latest stable SolidCraft release without building SolidCraft here.
+#
+# The upstream Pages workflow (.github/workflows/pages.yml) cannot run on a personal fork:
+# it asks for Blacksmith runners and publishes /app/ from a stable release of *this* repository.
+# This workflow instead takes the web zip attached to the latest stable release of
+# tangency-labs/solidcraft, verifies its SHA-256, and deploys it with a small landing page.
+# It runs on every push to main, every 6 hours and by hand, so a new stable release appears here
+# within a few hours without any local toolchain. The documentation links in the README point to
+# docs.solidcraft.io, which this site no longer mirrors.
+
+name: Fork Pages (stable web app mirror)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: fork-pages
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Find the latest stable release
+        id: release
+        run: |
+          set -euo pipefail
+          release="$(curl -fsSL --retry 3 https://api.github.com/repos/tangency-labs/solidcraft/releases/latest)"
+          tag="$(jq -r '.tag_name // empty' <<<"$release")"
+          zip_url="$(jq -r '[.assets[] | select(.name | test("^solidcraft-web-.*[.]zip$")) | .browser_download_url][0] // empty' <<<"$release")"
+          sums_url="$(jq -r '[.assets[] | select(.name == "SHA256SUMS.txt") | .browser_download_url][0] // empty' <<<"$release")"
+          test -n "$tag"
+          test -n "$zip_url"
+          test -n "$sums_url"
+          {
+            echo "tag=$tag"
+            echo "zip_url=$zip_url"
+            echo "sums_url=$sums_url"
+          } >> "$GITHUB_OUTPUT"
+          echo "Latest stable release: $tag"
+
+      - name: Download and verify its web app
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          ZIP_URL: ${{ steps.release.outputs.zip_url }}
+          SUMS_URL: ${{ steps.release.outputs.sums_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cd release
+          zip="$(basename "$ZIP_URL")"
+          curl -fL --retry 3 -o "$zip" "$ZIP_URL"
+          curl -fL --retry 3 -o SHA256SUMS.txt "$SUMS_URL"
+          awk -v file="$zip" '$2 == file || $2 == "*" file { print; found=1 } END { exit !found }' SHA256SUMS.txt | sha256sum --check -
+          unzip -q "$zip" -d unpacked
+          src="$(find unpacked -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          test -n "$src"
+          mkdir -p ../site/app
+          cp -R "$src"/. ../site/app/
+          test -s ../site/app/index.html
+          test -s ../site/app/sw.js
+          grep -qF "const VERSION = \"${TAG#v}-" ../site/app/sw.js
+
+      - name: Write the landing page
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          cat > site/index.html <<HTML
+          <!doctype html>
+          <html lang="fr">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta name="robots" content="noindex">
+          <title>SolidCraft</title>
+          <style>
+          :root { color-scheme: dark }
+          body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #343840; color: #e8ebf0; font-family: system-ui, sans-serif; line-height: 1.6 }
+          main { max-width: 38rem; padding: 2rem }
+          h1 { margin: 0 0 .25rem; font-size: 2.2rem }
+          p { margin: .75rem 0 }
+          ul { padding-left: 1.25rem }
+          a { color: #8fd0ff }
+          .muted { color: #aeb6c2; font-size: .9rem }
+          </style>
+          </head>
+          <body>
+          <main>
+          <h1>SolidCraft</h1>
+          <p>Miroir de la dernière version stable publiée, pour le fork <a href="https://github.com/coyotte-hue/solidcraft">coyotte-hue/solidcraft</a>.</p>
+          <ul>
+          <li><a href="./app/">Ouvrir l'application web</a> — version <strong>${version}</strong></li>
+          <li><a href="https://docs.solidcraft.io/">Documentation officielle</a></li>
+          <li><a href="https://solidcraft.io/download">Télécharger l'application de bureau</a></li>
+          <li><a href="https://github.com/coyotte-hue/solidcraft">Code source du fork</a></li>
+          </ul>
+          <p class="muted">Cette page et l'application sont mises à jour automatiquement à chaque release stable. Vos projets enregistrés dans le navigateur restent associés à cette adresse.</p>
+          </main>
+          </body>
+          </html>
+          HTML
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
