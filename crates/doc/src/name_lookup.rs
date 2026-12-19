@@ -739,15 +739,40 @@ pub(crate) fn locate_supporting_edge(b: &ModelBody, name: &str, near: Vec3) -> R
     Ok(hit)
 }
 
-fn recover_numbered_projected_edge(b: &ModelBody, name: &str, near: Vec3) -> Option<EdgeHit> {
+pub(crate) fn recover_numbered_projected_edge(b: &ModelBody, name: &str, near: Vec3) -> Option<EdgeHit> {
     if b.body.is_mesh() || !near.is_finite() {
         return None;
     }
     let whole = numbered_edge_whole_faces(name)?;
-    let hit = locate_edge(b, &whole.join("|"), near).ok().filter(|hit| hit.verified && hit.on_point)?;
-    // Each face it separates is whole: no other piece of it is left to be the one picked. The
-    // edge is verified by that name, so the faces it separates are the `whole` stems.
-    whole.iter().all(|face| faces_with_stem(b, face).len() == 1).then_some(hit)
+    if let Some(hit) = locate_edge(b, &whole.join("|"), near).ok().filter(|hit| hit.verified && hit.on_point)
+        && whole.iter().all(|face| faces_with_stem(b, face).len() == 1)
+    {
+        return Some(hit);
+    }
+    // Each saved face must now be one whole face. Two whole faces can meet along
+    // several edges (a clipped cylinder has two vertical rims), so an edge ordinal
+    // is not evidence. Require exactly one edge through the saved point, to the body's own
+    // tolerance: where two curved faces meet, the edge's curve is only that close to both.
+    let [left, right] = whole.as_slice() else { return None };
+    let [left] = faces_with_stem(b, left)[..] else { return None };
+    let [right] = faces_with_stem(b, right)[..] else { return None };
+    let faces = naming::names(b);
+    if !faces.verified(left)
+        || !faces.verified(right)
+        || faces.faces.get(left).map(String::as_str) != whole.first().copied()
+        || faces.faces.get(right).map(String::as_str) != whole.get(1).copied()
+    {
+        return None;
+    }
+    let reach = b.body.tolerance().max(1e-8);
+    let topology = b.body.topology();
+    let mut candidates = (0..topology.edge_count()).filter(|&edge| {
+        let Some([a, z]) = topology.edge_face_pair(edge) else { return false };
+        ((a as usize == left && z as usize == right) || (a as usize == right && z as usize == left))
+            && solidcraft_kernel::edge_distance(&b.body, edge, near).ok().flatten().is_some_and(|distance| distance.is_finite() && distance <= reach)
+    });
+    let edge = candidates.next().filter(|_| candidates.next().is_none())?;
+    Some(EdgeHit { edge, point: near, verified: false, on_point: true })
 }
 
 /// Pre-format-14 round walls were split into numbered halves, including in the
@@ -1802,7 +1827,7 @@ impl FaceHit {
     /// face did not move, or the pick was made on one of its edges); else the face's point nearest
     /// `p`, so a move of any size is followed. A nearest point on an edge of the face (the face
     /// moved off the pick sideways, or shrank) picks the face beside it as well: then the point of
-    /// the face nearest `p` clear of its edges ([`pick_point`](Self::pick_point)). `None` for a mesh
+    /// an exact interior point of the trimmed face. `None` for a mesh
     /// body or when the exact query refuses.
     pub fn exact_pick(&self, st: &ModelState, p: Vec3) -> Option<Vec3> {
         use solidcraft_kernel::{Members, point_closest};
@@ -1817,7 +1842,7 @@ impl FaceHit {
             .filter(|&e| topology.edge_uses(e).is_some_and(|mut uses| uses.any(|u| u.face as usize == self.face)))
             .collect();
         let clear = edges.is_empty() || point_closest(nearest.to, &b.body, Members::Edges(&edges)).ok()??.distance > tolerance;
-        Some(if clear { nearest.to } else { self.pick_point(st, p) })
+        if clear { Some(nearest.to) } else { b.body.point_inside_face(self.face).ok() }
     }
 }
 
